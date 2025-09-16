@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useCallback } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,9 +9,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Progress } from "@/components/ui/progress"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ArrowLeft, ArrowRight, MapPin, Home, Users, Calculator } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import RoofAreaLeaflet from "@/components/RoofAreaLeaflet"
 
 interface AssessmentData {
   // Personal Information
@@ -70,14 +72,22 @@ export default function AssessmentPage() {
   const [currentStep, setCurrentStep] = useState(1)
   const [formData, setFormData] = useState<AssessmentData>(initialData)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [mapAreaSqM, setMapAreaSqM] = useState<number>(0)
   const router = useRouter()
 
   const totalSteps = 4
   const progress = (currentStep / totalSteps) * 100
 
-  const updateFormData = (field: keyof AssessmentData, value: string | boolean | string[]) => {
+  const updateFormData = useCallback((field: keyof AssessmentData, value: string | boolean | string[]) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
-  }
+  }, [])
+
+  // Convert square meters to square feet for consistency
+  const handleMapAreaCalculated = useCallback((areaSqM: number) => {
+    setMapAreaSqM(areaSqM)
+    const areaSqFt = areaSqM * 10.764 // Convert m² to sq ft
+    updateFormData("roofArea", areaSqFt.toFixed(0))
+  }, [updateFormData])
 
   const handleWaterSourceChange = (source: string, checked: boolean) => {
     const currentSources = formData.currentWaterSource
@@ -319,39 +329,93 @@ export default function AssessmentPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
-              <Button className="w-full ">Open Map</Button>
-              <div className="flex justify-between gap-2 text-xs text-neutral-300 items-center">
-                <div className="h-0.5 w-full bg-neutral-200"/>
-                OR
-                <div className="h-0.5 w-full bg-neutral-200"/>
-              </div>
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <Label htmlFor="roofArea">Roof Area (sq ft) *</Label>
-                  <Input
-                    id="roofArea"
-                    type="number"
-                    value={formData.roofArea}
-                    onChange={(e) => updateFormData("roofArea", e.target.value)}
-                    placeholder="1000"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="roofType">Roof Type *</Label>
-                  <Select value={formData.roofType} onValueChange={(value) => updateFormData("roofType", value)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select roof type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="concrete">Concrete/RCC</SelectItem>
-                      <SelectItem value="tile">Tile Roof</SelectItem>
-                      <SelectItem value="metal">Metal Sheet</SelectItem>
-                      <SelectItem value="asbestos">Asbestos Sheet</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+              <Tabs defaultValue="manual" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="manual" className="flex items-center gap-2">
+                    <Calculator className="w-4 h-4" />
+                    Manual Input
+                  </TabsTrigger>
+                  <TabsTrigger value="map" className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4" />
+                    Map Selection
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="manual" className="space-y-6 mt-6">
+                  <div className="grid md:grid-cols-2 gap-6">
+                    <div className="space-y-2">
+                      <Label htmlFor="roofArea">Roof Area (sq ft) *</Label>
+                      <Input
+                        id="roofArea"
+                        type="number"
+                        value={formData.roofArea}
+                        onChange={(e) => updateFormData("roofArea", e.target.value)}
+                        placeholder="1000"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="roofType">Roof Type *</Label>
+                      <Select value={formData.roofType} onValueChange={(value) => updateFormData("roofType", value)}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select roof type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="concrete">Concrete/RCC</SelectItem>
+                          <SelectItem value="tile">Tile Roof</SelectItem>
+                          <SelectItem value="metal">Metal Sheet</SelectItem>
+                          <SelectItem value="asbestos">Asbestos Sheet</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </TabsContent>
+
+                <TabsContent value="map" className="space-y-6 mt-6">
+                  <div className="space-y-4">
+                    <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                      <h4 className="font-semibold text-blue-800 mb-2">Interactive Roof Measurement</h4>
+                      <p className="text-blue-700 text-sm">
+                        Use the satellite map below to precisely measure your roof area by clicking on the corners to draw a polygon.
+                      </p>
+                    </div>
+                    
+                    <RoofAreaLeaflet onAreaCalculated={handleMapAreaCalculated} />
+                    
+                    {mapAreaSqM > 0 && (
+                      <div className="p-4 bg-green-50 rounded-lg border border-green-200">
+                        <div className="grid grid-cols-2 gap-4 text-sm">
+                          <div>
+                            <span className="font-semibold text-green-800">Measured Area (m²):</span>
+                            <span className="ml-2 text-green-700">{mapAreaSqM.toFixed(2)} m²</span>
+                          </div>
+                          <div>
+                            <span className="font-semibold text-green-800">Converted to sq ft:</span>
+                            <span className="ml-2 text-green-700">{formData.roofArea} sq ft</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <Label htmlFor="roofType">Roof Type *</Label>
+                      <Select value={formData.roofType} onValueChange={(value) => updateFormData("roofType", value)}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select roof type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="concrete">Concrete/RCC</SelectItem>
+                          <SelectItem value="tile">Tile Roof</SelectItem>
+                          <SelectItem value="metal">Metal Sheet</SelectItem>
+                          <SelectItem value="asbestos">Asbestos Sheet</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </TabsContent>
+              </Tabs>
+              
               <div className="grid md:grid-cols-2 gap-6">
                 <div className="space-y-2">
                   <Label htmlFor="numberOfDwellers">Number of Dwellers *</Label>

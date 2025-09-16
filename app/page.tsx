@@ -42,7 +42,7 @@ export default function HomePage() {
             {t.heroTitle}
           </h1>
           <p className="text-xl text-muted-foreground text-balance mb-8 leading-relaxed">{t.heroDescription}</p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                    <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button size="lg" asChild className="text-lg px-8">
               <Link href="/assessment">
                 {t.startAssessment} <ArrowRight className="ml-2 w-5 h-5" />
